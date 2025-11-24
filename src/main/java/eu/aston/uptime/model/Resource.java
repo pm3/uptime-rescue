@@ -15,6 +15,7 @@ import io.micronaut.core.annotation.Introspected;
 })
 public abstract class Resource {
     private String name;
+    private String description;
     private String kind;
     private String auth;
     private List<ResourceParam> params;
@@ -26,6 +27,14 @@ public abstract class Resource {
 
     public void setName(String name) {
         this.name = name;
+    }
+
+    public String getDescription() {
+        return description;
+    }
+
+    public void setDescription(String description) {
+        this.description = description;
     }
 
     public String getKind() {

@@ -94,6 +94,7 @@ public class MultiState extends BaseState {
         singleResource.setAuth(multiResource.getAuth());
         singleResource.setMinimalRunningTime(multiResource.getMinimalRunningTime());
         singleResource.setName(item.getName());
+        singleResource.setDescription(item.getDescription());
         singleResource.setParams(item.getParams());
         singleResource.setStart(item.getStart());
         singleResource.setStop(item.getStop());

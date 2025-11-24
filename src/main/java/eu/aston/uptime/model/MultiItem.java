@@ -7,6 +7,7 @@ import io.micronaut.core.annotation.Introspected;
 @Introspected
 public class MultiItem {
     private String name;
+    private String description;
     private List<ResourceParam> params;
     private String start;
     private String stop;
@@ -18,6 +19,14 @@ public class MultiItem {
 
     public void setName(String name) {
         this.name = name;
+    }
+
+    public String getDescription() {
+        return description;
+    }
+
+    public void setDescription(String description) {
+        this.description = description;
     }
 
     public List<ResourceParam> getParams() {

@@ -44,6 +44,10 @@ public abstract class BaseState {
         return resource.getName();
     }
 
+    public String getDescription() {
+        return resource.getDescription();
+    }
+
     public String getType() {
         return resource.getClass().getSimpleName();
     }

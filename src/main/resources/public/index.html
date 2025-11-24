@@ -51,6 +51,11 @@
                             <p class="text-gray-600 dark:text-gray-300">
                                 Type: <span class="font-medium" x-text="resource.type"></span>
                             </p>
+                            <template x-if="resource.description">
+                                <p class="text-gray-600 dark:text-gray-300">
+                                    Description: <span class="font-medium" x-text="resource.description"></span>
+                                </p>
+                            </template>
                             <p class="text-gray-600 dark:text-gray-300">
                                 Running: <span class="font-medium" x-text="resource.running"></span>
                             </p>

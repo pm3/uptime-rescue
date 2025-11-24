@@ -31,7 +31,7 @@ public class ResourceController {
     @Get("/state")
     public List<ResourceStateData> fetchAll() {
         return stateStore.getAllStates().stream()
-                .map(s->new ResourceStateData(s.getName(), s.getType(), s.getRunning(), s.isPending()))
+                .map(s->new ResourceStateData(s.getName(), s.getDescription(), s.getType(), s.getRunning(), s.isPending()))
                 .toList();
     }
 
@@ -39,7 +39,7 @@ public class ResourceController {
     public ResourceStateData fetchResource(@PathVariable String name) {
         BaseState state = stateStore.getState(name);       
         if(state != null) {
-            return new ResourceStateData(name, state.getType(), state.getRunning(), state.isPending());
+            return new ResourceStateData(name, state.getDescription(), state.getType(), state.getRunning(), state.isPending());
         }
         throw new HttpStatusException(HttpStatus.NOT_FOUND, "Resource not found");
     }
