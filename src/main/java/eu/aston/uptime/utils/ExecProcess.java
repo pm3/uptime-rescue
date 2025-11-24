@@ -6,8 +6,15 @@ import java.io.InputStreamReader;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutorService;
 import java.util.function.Consumer;
 
+import io.micronaut.scheduling.TaskExecutors;
+import jakarta.annotation.PreDestroy;
+import jakarta.inject.Named;
 import jakarta.inject.Singleton;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -17,7 +24,14 @@ public class ExecProcess {
 
     private final static Logger LOGGER = LoggerFactory.getLogger("exec");
 
+    private final Set<Process> activeProcesses = ConcurrentHashMap.newKeySet();
+    private final ExecutorService ioExecutor;
+
     public static final boolean IS_WINDOWS = System.getProperty("os.name").toLowerCase().startsWith("windows");
+
+    public ExecProcess(@Named(TaskExecutors.IO)ExecutorService ioExecutor) {
+        this.ioExecutor = ioExecutor;
+    }
 
     public String execBuilder(File workDir, List<String> arguments){
         StringBuilder out = new StringBuilder();
@@ -40,33 +54,66 @@ public class ExecProcess {
             builder.directory(workDir);
             builder.redirectOutput(ProcessBuilder.Redirect.PIPE);
             builder.redirectError(ProcessBuilder.Redirect.PIPE);
+
             p = builder.start();
-            try (BufferedReader br = new BufferedReader(new InputStreamReader(p.getInputStream()))) {
-                while (true) {
-                    String l = br.readLine();
-                    if (l == null)
-                        break;
-                    if (consumer != null) {
-                        consumer.accept(l);
-                    } else {
-                        LOGGER.debug(l);
+
+            // Register process immediately so we can kill it on shutdown.
+            activeProcesses.add(p);
+
+            // Close STDIN immediately.
+            // This causes tasks waiting for input to fail/finish immediately instead of hanging forever.
+            p.getOutputStream().close();
+
+            final Process process = p;
+
+            CompletableFuture<Void> stdoutFuture = CompletableFuture.runAsync(() -> {
+                try (BufferedReader br = new BufferedReader(new InputStreamReader(process.getInputStream()))) {
+                    while (true) {
+
+                        String l = br.readLine();
+                        if (l == null)
+                            break;
+                        if (consumer != null) {
+                            consumer.accept(l);
+                        } else {
+                            LOGGER.debug(l);
+                        }
                     }
+                } catch (Exception e) {
+                    LOGGER.error("Error reading stdout", e);
                 }
-            }
-            try (BufferedReader br2 = new BufferedReader(new InputStreamReader(p.getErrorStream()))) {
-                while (true) {
-                    String l = br2.readLine();
-                    if (l == null)
-                        break;
-                    LOGGER.info("stderr: {}", l);
+            }, ioExecutor);
+
+            CompletableFuture<Void> stderrFuture = CompletableFuture.runAsync(() -> {
+                try (BufferedReader br2 = new BufferedReader(new InputStreamReader(process.getErrorStream()))) {
+                    while (true) {
+                        String l = br2.readLine();
+                        if (l == null)
+                            break;
+                        LOGGER.info("stderr: {}", l);
+                    }
+                } catch (Exception e) {
+                    LOGGER.error("Error reading stderr", e);
                 }
-            }
+            }, ioExecutor);
+
+            // Wait for exit (interruptible)
             int exitCode = p.waitFor();
+
+            // Ensure streams are fully consumed before moving on.
+            CompletableFuture.allOf(stdoutFuture, stderrFuture).join();
+
             if (exitCode != 0) {
                 LOGGER.warn("exit code {}", exitCode);
-                throw new RuntimeException("exit code "+exitCode);
+                throw new RuntimeException("exit code " + exitCode);
             }
             p.destroy();
+        } catch (InterruptedException e) {
+            // If the Java thread is interrupted (e.g. task cancellation), kill the process.
+            LOGGER.warn("Task interrupted, killing process...");
+            if (p != null) p.destroyForcibly();
+            Thread.currentThread().interrupt();
+            throw new RuntimeException("Process interrupted", e);
         }catch (RuntimeException e) {
             throw e;
         } catch (Exception e) {
@@ -74,9 +121,24 @@ public class ExecProcess {
             LOGGER.warn("call process stack", e);
         } finally {
             try {
-                if(p!=null) p.destroy();
+                if(p!=null) {
+                    activeProcesses.remove(p);
+                    p.destroy();
+                }
             } catch (Exception ignore) {
             }
+        }
+    }
+
+    @PreDestroy
+    void onShutdown() {
+        if (!activeProcesses.isEmpty()) {
+            LOGGER.info("Application shutting down: Killing {} active external processes...", activeProcesses.size());
+            activeProcesses.forEach(p -> {
+                if (p.isAlive()) {
+                    p.destroyForcibly();
+                }
+            });
         }
     }
 

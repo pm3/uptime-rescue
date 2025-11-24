@@ -31,13 +31,19 @@ public class JobState extends BaseState {
             return;
         }
         if(semaphore.tryAcquire()) {
-            executor.execute(() -> {
-                try {
-                    run(runParameters);
-                } finally {
-                    semaphore.release();
-                }
-            });
+            try {
+                executor.execute(() -> {
+                    try {
+                        run(runParameters);
+                    } finally {
+                        semaphore.release();
+                    }
+                });
+            } catch (Exception e) {
+                // If submission fails, we MUST release the permit immediately
+                semaphore.release();
+                LOGGER.error("Failed to submit job task", e);
+            }
         }
     }
 
